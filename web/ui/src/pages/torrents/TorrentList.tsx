@@ -249,7 +249,9 @@ export default function TorrentList() {
   const totalDown = torrents?.reduce((sum, t) => sum + t.download_rate, 0) ?? 0;
   const totalUp = torrents?.reduce((sum, t) => sum + t.upload_rate, 0) ?? 0;
   const downloading = torrents?.filter((t) => t.status === "downloading").length ?? 0;
-  const seeding = torrents?.filter((t) => t.status === "seeding" || t.status === "completed").length ?? 0;
+  // Finished-and-paused torrents ("completed") upload nothing, so they
+  // don't count as seeding.
+  const seeding = torrents?.filter((t) => t.status === "seeding").length ?? 0;
   const paused = torrents?.filter((t) => t.status === "paused").length ?? 0;
   const totalSize = torrents?.reduce((sum, t) => sum + t.size, 0) ?? 0;
 
