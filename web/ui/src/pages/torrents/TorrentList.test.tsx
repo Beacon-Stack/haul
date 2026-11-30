@@ -154,21 +154,22 @@ function seedingTileCount(): number {
 }
 
 describe("TorrentList — Seeding tile", () => {
-  it("counts only torrents that are seeding", () => {
+  it("counts only finished torrents that are uploading", () => {
     torrentState.value = [
-      makeTorrent({ info_hash: "s", status: "seeding" }),
-      makeTorrent({ info_hash: "c1", status: "completed" }),
-      makeTorrent({ info_hash: "c2", status: "completed" }),
-      makeTorrent({ info_hash: "d", status: "downloading" }),
+      makeTorrent({ info_hash: "up", status: "seeding", upload_rate: 2048 }),
+      makeTorrent({ info_hash: "idle", status: "seeding", upload_rate: 0 }),
+      makeTorrent({ info_hash: "c", status: "completed" }),
+      makeTorrent({ info_hash: "d", status: "downloading", upload_rate: 512 }),
     ];
     renderList();
     expect(seedingTileCount()).toBe(1);
   });
 
-  it("reads 0 when every finished torrent is paused", () => {
+  it("reads 0 when nothing is uploading", () => {
     torrentState.value = [
       makeTorrent({ info_hash: "c1", status: "completed" }),
       makeTorrent({ info_hash: "c2", status: "completed" }),
+      makeTorrent({ info_hash: "idle", status: "seeding", upload_rate: 0 }),
     ];
     renderList();
     expect(seedingTileCount()).toBe(0);

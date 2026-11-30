@@ -7,7 +7,7 @@ import { useTorrents, useAddTorrent, useDeleteTorrent, usePauseTorrent, useResum
 import TorrentContextMenu, { type ContextMenuTarget } from "@/components/torrent/TorrentContextMenu";
 import { useHealth } from "@/api/health";
 import { useSettings } from "@/api/settings";
-import { torrentVisual, visualByKey, type TorrentVisualKey } from "@/lib/torrentStatus";
+import { isSeeding, torrentVisual, visualByKey, type TorrentVisualKey } from "@/lib/torrentStatus";
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -58,7 +58,7 @@ function matchesStatus(t: TorrentInfo, filter: StatusFilter): boolean {
   switch (filter) {
     case "active":      return !isFinished(t) && !t.stalled_at;
     case "downloading": return t.status === "downloading" && !t.stalled_at;
-    case "seeding":     return t.status === "seeding";
+    case "seeding":     return isSeeding(t);
     case "completed":   return isFinished(t);
     // Auto-stalled (stalled_at set) shows up as Stalled, not Paused —
     // even though status === "paused" under the hood — so the user can
@@ -249,9 +249,7 @@ export default function TorrentList() {
   const totalDown = torrents?.reduce((sum, t) => sum + t.download_rate, 0) ?? 0;
   const totalUp = torrents?.reduce((sum, t) => sum + t.upload_rate, 0) ?? 0;
   const downloading = torrents?.filter((t) => t.status === "downloading").length ?? 0;
-  // Finished-and-paused torrents ("completed") upload nothing, so they
-  // don't count as seeding.
-  const seeding = torrents?.filter((t) => t.status === "seeding").length ?? 0;
+  const seeding = torrents?.filter(isSeeding).length ?? 0;
   const paused = torrents?.filter((t) => t.status === "paused").length ?? 0;
   const totalSize = torrents?.reduce((sum, t) => sum + t.size, 0) ?? 0;
 

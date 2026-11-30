@@ -46,11 +46,20 @@ const VISUALS: Record<TorrentVisualKey, TorrentVisual> = {
   failed:      { key: "failed",      label: "Failed",      color: "var(--color-status-failed)" },
 };
 
+// isSeeding reports whether a finished torrent is uploading right now.
+// The Seeding tile, filter and row label all use it, so they agree.
+export function isSeeding(t: Pick<TorrentInfo, "status" | "upload_rate">): boolean {
+  return t.status === "seeding" && t.upload_rate > 0;
+}
+
 // torrentVisual returns the canonical (label, color) for a torrent.
 // "Stalled" wins over both transient downloading-stalls AND auto-paused
 // (stalled_at set) torrents — both render as the same "needs attention"
 // red so the user has a single visual target to look for in a long list.
-export function torrentVisual(t: Pick<TorrentInfo, "status" | "stalled" | "stalled_at">): TorrentVisual {
+//
+// "Seeding" means uploading right now. A finished torrent that is open to
+// peers but sending nothing shows as Completed, the same as a paused one.
+export function torrentVisual(t: Pick<TorrentInfo, "status" | "stalled" | "stalled_at" | "upload_rate">): TorrentVisual {
   if (t.stalled_at) {
     return VISUALS.stalled;
   }
@@ -61,7 +70,7 @@ export function torrentVisual(t: Pick<TorrentInfo, "status" | "stalled" | "stall
     case "downloading":
       return VISUALS.downloading;
     case "seeding":
-      return VISUALS.seeding;
+      return isSeeding(t) ? VISUALS.seeding : VISUALS.completed;
     case "completed":
       return VISUALS.completed;
     case "paused":

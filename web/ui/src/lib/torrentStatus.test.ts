@@ -14,20 +14,33 @@ import { describe, it, expect } from "vitest";
 import { torrentVisual, visualByKey } from "./torrentStatus";
 import type { TorrentInfo } from "@/api/torrents";
 
-// makeT builds a partial TorrentInfo for the helper. torrentVisual only
-// reads .status and .stalled — the cast keeps the test focused.
-function makeT(status: TorrentInfo["status"], stalled: boolean = false): Pick<TorrentInfo, "status" | "stalled"> {
-  return { status, stalled };
+// makeT builds a partial TorrentInfo for the helper: just the fields
+// torrentVisual reads.
+function makeT(
+  status: TorrentInfo["status"],
+  stalled: boolean = false,
+  upload_rate: number = 0,
+): Pick<TorrentInfo, "status" | "stalled" | "upload_rate"> {
+  return { status, stalled, upload_rate };
 }
 
 describe("torrentVisual", () => {
   it("returns the matching VISUAL for plain statuses", () => {
     expect(torrentVisual(makeT("downloading")).key).toBe("downloading");
-    expect(torrentVisual(makeT("seeding")).key).toBe("seeding");
+    expect(torrentVisual(makeT("seeding", false, 1024)).key).toBe("seeding");
     expect(torrentVisual(makeT("completed")).key).toBe("completed");
     expect(torrentVisual(makeT("paused")).key).toBe("paused");
     expect(torrentVisual(makeT("queued")).key).toBe("queued");
     expect(torrentVisual(makeT("failed")).key).toBe("failed");
+  });
+
+  it("shows a finished torrent as Seeding only while it is uploading", () => {
+    // Seeding means bytes are going out right now. A finished torrent
+    // that is open to peers but sending nothing reads as Completed, so
+    // the Seeding count never claims uploads that aren't happening.
+    expect(torrentVisual(makeT("seeding", false, 0)).key).toBe("completed");
+    expect(torrentVisual(makeT("seeding", false, 1)).key).toBe("seeding");
+    expect(torrentVisual(makeT("completed", false, 0)).key).toBe("completed");
   });
 
   it("overrides downloading -> stalled when the backend flags stalled=true", () => {
@@ -45,7 +58,7 @@ describe("torrentVisual", () => {
     // statuses (it's a documented invariant on the TorrentInfo type), but
     // if it ever does, the helper must still respect the status field.
     expect(torrentVisual(makeT("paused", true)).key).toBe("paused");
-    expect(torrentVisual(makeT("seeding", true)).key).toBe("seeding");
+    expect(torrentVisual(makeT("seeding", true, 1024)).key).toBe("seeding");
     expect(torrentVisual(makeT("queued", true)).key).toBe("queued");
   });
 
@@ -53,7 +66,7 @@ describe("torrentVisual", () => {
     // The helper has a documented fallback for forward-compat with new
     // server statuses. Test it via cast; the type system would normally
     // forbid this.
-    const unknown = torrentVisual({ status: "future-state" as unknown as TorrentInfo["status"], stalled: false });
+    const unknown = torrentVisual({ status: "future-state" as unknown as TorrentInfo["status"], stalled: false, upload_rate: 0 });
     expect(unknown.key).toBe("downloading");
   });
 
