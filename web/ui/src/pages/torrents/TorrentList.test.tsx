@@ -142,3 +142,36 @@ describe("TorrentList Stalled filter pill", () => {
     expect(stalledPillCount()).toBe(0);
   });
 });
+
+// The "Seeding" stat tile at the top of the page: a label with the count
+// in the element after it.
+function seedingTileCount(): number {
+  const label = screen
+    .getAllByText("Seeding")
+    .find((el) => el.tagName === "SPAN" && el.parentElement?.nextElementSibling);
+  if (!label) throw new Error("Seeding tile not found");
+  return Number(label.parentElement!.nextElementSibling!.textContent);
+}
+
+describe("TorrentList — Seeding tile", () => {
+  it("counts only finished torrents that are uploading", () => {
+    torrentState.value = [
+      makeTorrent({ info_hash: "up", status: "seeding", upload_rate: 2048 }),
+      makeTorrent({ info_hash: "idle", status: "seeding", upload_rate: 0 }),
+      makeTorrent({ info_hash: "c", status: "completed" }),
+      makeTorrent({ info_hash: "d", status: "downloading", upload_rate: 512 }),
+    ];
+    renderList();
+    expect(seedingTileCount()).toBe(1);
+  });
+
+  it("reads 0 when nothing is uploading", () => {
+    torrentState.value = [
+      makeTorrent({ info_hash: "c1", status: "completed" }),
+      makeTorrent({ info_hash: "c2", status: "completed" }),
+      makeTorrent({ info_hash: "idle", status: "seeding", upload_rate: 0 }),
+    ];
+    renderList();
+    expect(seedingTileCount()).toBe(0);
+  });
+});
