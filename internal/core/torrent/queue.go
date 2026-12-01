@@ -157,7 +157,7 @@ func (s *Session) enforceMaxActiveDownloads(ctx context.Context) {
 		e.mt.paused = false
 		e.mt.queuePaused = false
 		s.mu.Unlock()
-		e.mt.t.DownloadAll()
+		startTransfer(e.mt.t)
 		s.bus.Publish(ctx, events.Event{
 			Type:     events.TypeTorrentStateChanged,
 			InfoHash: hash,
@@ -170,7 +170,7 @@ func (s *Session) enforceMaxActiveDownloads(ctx context.Context) {
 		e.mt.paused = true
 		e.mt.queuePaused = true
 		s.mu.Unlock()
-		e.mt.t.CancelPieces(0, e.mt.t.NumPieces())
+		haltTransfer(e.mt.t)
 		s.bus.Publish(ctx, events.Event{
 			Type:     events.TypeTorrentStateChanged,
 			InfoHash: hash,

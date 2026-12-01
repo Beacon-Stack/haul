@@ -409,6 +409,32 @@ func (s *Session) Remove(ctx context.Context, hash string, deleteFiles bool) err
 	return nil
 }
 
+// haltTransfer stops a torrent moving data in either direction.
+// anacrolix has no native pause: CancelPieces only withdraws our piece
+// requests, so on its own a paused torrent keeps serving the pieces it
+// has to any peer that asks. That showed up as upload speed on a
+// dashboard with nothing active, and as "Stop seeding when complete"
+// not stopping seeding. Disallowing data upload chokes those peers.
+func haltTransfer(t *lt.Torrent) {
+	if t == nil {
+		return
+	}
+	if t.Info() != nil {
+		t.CancelPieces(0, t.NumPieces())
+	}
+	t.DisallowDataUpload()
+}
+
+// startTransfer undoes haltTransfer: uploads are allowed again and every
+// piece is requested.
+func startTransfer(t *lt.Torrent) {
+	if t == nil {
+		return
+	}
+	t.AllowDataUpload()
+	t.DownloadAll()
+}
+
 // Pause pauses a torrent. This is the user-initiated pause path: it
 // clears queuePaused so the queue gate will treat this torrent as
 // sticky-paused and never auto-resume it.
@@ -423,12 +449,10 @@ func (s *Session) Pause(hash string) error {
 	mt.queuePaused = false
 	s.mu.Unlock()
 
-	// anacrolix doesn't have a native pause — we cancel all pieces.
-	// nil guard keeps unit tests that construct synthetic managedTorrents
-	// without a real handle exercising the state-flip + gate-trigger path.
-	if mt.t != nil {
-		mt.t.CancelPieces(0, mt.t.NumPieces())
-	}
+	// haltTransfer is nil-safe, which keeps unit tests that construct
+	// synthetic managedTorrents without a real handle exercising the
+	// state-flip + gate-trigger path.
+	haltTransfer(mt.t)
 
 	// Pausing frees a download slot — let the queue gate promote a
 	// queued torrent into the gap.
@@ -471,9 +495,7 @@ func (s *Session) Resume(hash string) error {
 		}
 	}
 
-	if mt.t != nil {
-		mt.t.DownloadAll()
-	}
+	startTransfer(mt.t)
 
 	s.enforceMaxActiveDownloads(context.Background())
 	return nil
@@ -505,12 +527,33 @@ func (s *Session) PauseOnComplete() bool {
 // take effect until this is called.
 func (s *Session) SetPauseOnComplete(v bool) {
 	s.runtimeMu.Lock()
-	defer s.runtimeMu.Unlock()
 	if s.pauseOnComplete != v {
 		s.logger.Info("pause_on_complete changed via settings API",
 			"from", s.pauseOnComplete, "to", v)
 	}
 	s.pauseOnComplete = v
+	s.runtimeMu.Unlock()
+
+	if !v {
+		return
+	}
+	// Turning it on also stops whatever is already seeding: torrents
+	// that finished while it was off would otherwise seed until removed.
+	s.mu.RLock()
+	var seeding []string
+	for hash, mt := range s.torrents {
+		if mt.paused || mt.t == nil || !mt.ready.Load() {
+			continue
+		}
+		if mt.t.BytesMissing() == 0 {
+			seeding = append(seeding, hash)
+		}
+	}
+	s.mu.RUnlock()
+	for _, hash := range seeding {
+		s.logger.Info("pause on complete enabled, pausing seeding torrent", "hash", hash)
+		_ = s.Pause(hash)
+	}
 }
 
 // SetGlobalDownloadLimit updates the global download rate limit at

@@ -456,7 +456,7 @@ func (s *Session) ForceStart(hash string) error {
 	}
 	mt.paused = false
 	s.mu.Unlock()
-	mt.t.DownloadAll()
+	startTransfer(mt.t)
 	return nil
 }
 
@@ -509,8 +509,12 @@ func (s *Session) GetTransferStats() TransferStats {
 		// tracker so the aggregate reflects the same smoothed rate the
 		// detail page shows. Calling sample() here also keeps the tracker
 		// warm on torrents nobody is actively viewing.
-		stats.DownloadSpeed += sn.mt.downRate.sample(read, now)
-		stats.UploadSpeed += sn.mt.upRate.sample(written, now)
+		down, up := sn.mt.downRate.sample(read, now), sn.mt.upRate.sample(written, now)
+		if !sn.paused {
+			// Paused torrents move nothing; see getInfo.
+			stats.DownloadSpeed += down
+			stats.UploadSpeed += up
+		}
 		stats.TotalPeers += ts.ActivePeers
 		stats.TotalSeeds += ts.ConnectedSeeders
 		if !sn.paused {

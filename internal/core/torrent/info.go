@@ -163,6 +163,13 @@ func (s *Session) torrentInfo(hash string, mt *managedTorrent) (result *Info) {
 	nowForRate := time.Now()
 	downloadRate := mt.downRate.sample(stats.ConnStats.BytesReadData.Int64(), nowForRate)
 	uploadRate := mt.upRate.sample(stats.ConnStats.BytesWrittenData.Int64(), nowForRate)
+	if mt.paused {
+		// A paused torrent moves nothing. The trackers are still
+		// sampled above to stay warm, but their smoothed value takes
+		// most of a minute to decay, which read as a paused torrent
+		// still transferring.
+		downloadRate, uploadRate = 0, 0
+	}
 
 	var seedRatio float64
 	if downloaded > 0 {
