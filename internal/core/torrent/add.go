@@ -269,7 +269,10 @@ func (s *Session) waitAndStart(mt *managedTorrent, hash string, paused, verifyOn
 		_ = mt.t.VerifyDataContext(context.Background())
 	}
 
-	if !paused {
+	if paused {
+		// Added or restored paused: it must not serve pieces either.
+		haltTransfer(mt.t)
+	} else {
 		mt.t.DownloadAll()
 	}
 
@@ -296,12 +299,31 @@ func (s *Session) monitorCompletion(mt *managedTorrent, hash string) {
 		return
 	}
 
-	// Poll completion state.
+	// Wake the moment the last piece verifies, so a torrent that must
+	// not seed stops at once. The ticker is the fallback, and notices a
+	// torrent that was removed or reopened.
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
+	completed := mt.t.Complete().On()
 
-	for range ticker.C {
+	for {
+		select {
+		case <-completed:
+			// Fires once; later rounds wait on the ticker alone.
+			completed = nil
+		case <-ticker.C:
+		case <-mt.t.Closed():
+			return
+		}
+
 		if mt.t.BytesMissing() == 0 {
+			// Stop serving pieces before the slower completion work
+			// below (database write, rename) gets a chance to run.
+			stopSeeding := s.PauseOnComplete()
+			if stopSeeding {
+				mt.t.DisallowDataUpload()
+			}
+
 			s.logger.Info("torrent completed", "hash", hash, "name", mt.t.Name())
 			now := time.Now().UTC()
 
@@ -326,7 +348,7 @@ func (s *Session) monitorCompletion(mt *managedTorrent, hash string) {
 			// toggles go through SetPauseOnComplete and must be
 			// respected here. See the settings handler for the write
 			// path.
-			if s.PauseOnComplete() {
+			if stopSeeding {
 				s.logger.Info("pause on complete enabled, pausing", "hash", hash)
 				_ = s.Pause(hash)
 			}
