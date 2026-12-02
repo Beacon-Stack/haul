@@ -157,6 +157,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 
 	v1.RegisterTorrentRoutes(humaAPI, cfg.Session)
 	v1.RegisterTorrentControlRoutes(humaAPI, cfg.Session)
+	v1.RegisterSwarmRoutes(humaAPI, cfg.Session)
 	v1.RegisterHistoryRoutes(humaAPI, cfg.Session)
 	v1.RegisterActivityRoutes(humaAPI, cfg.DB)
 	v1.RegisterPeerRoutes(humaAPI, cfg.Pulse)
