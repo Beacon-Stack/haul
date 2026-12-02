@@ -7,9 +7,11 @@ import (
 
 // Get returns info about a specific torrent.
 func (s *Session) Get(hash string) (*Info, error) {
+	// Held across torrentInfo, as List does: it reads fields (paused,
+	// tags, stalledAt) that Pause and the stall watcher write under mu.
 	s.mu.RLock()
+	defer s.mu.RUnlock()
 	mt, ok := s.torrents[hash]
-	s.mu.RUnlock()
 	if !ok {
 		return nil, fmt.Errorf("torrent not found: %s", hash)
 	}
