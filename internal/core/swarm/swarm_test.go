@@ -55,7 +55,7 @@ func TestCheckTakesTheLargestCountNotTheSum(t *testing.T) {
 		"udp://two.example:1337/announce": {hashA: {Seeders: 4, Leechers: 9}},
 	}}
 	c := newTestChecker(f)
-	got := c.Check(context.Background(), []Item{{InfoHash: hashA, Trackers: []string{
+	got := c.Check(context.Background(), []Target{{InfoHash: hashA, Trackers: []string{
 		"udp://one.example:1337/announce", "udp://two.example:1337/announce", "udp://dead.example:6969/announce",
 	}}}, false)
 
@@ -79,7 +79,7 @@ func TestCheckTakesTheLargestCountNotTheSum(t *testing.T) {
 // a healthy torrent look dead.
 func TestCheckAllTrackersDownIsUnknownNotZero(t *testing.T) {
 	c := newTestChecker(&fakeTrackers{})
-	r := c.Check(context.Background(), []Item{{InfoHash: hashA, Trackers: []string{"udp://dead.example:6969/announce"}}}, false)[0]
+	r := c.Check(context.Background(), []Target{{InfoHash: hashA, Trackers: []string{"udp://dead.example:6969/announce"}}}, false)[0]
 	if r.Known {
 		t.Fatalf("known = true with no tracker answering: %+v", r)
 	}
@@ -94,7 +94,7 @@ func TestCheckBatchesHashesPerTrackerAndUsesExtraTrackers(t *testing.T) {
 		shared: {hashA: {Seeders: 3}, hashB: {Seeders: 70}},
 	}}
 	c := newTestChecker(f, shared)
-	got := c.Check(context.Background(), []Item{{InfoHash: hashA}, {InfoHash: hashB}, {InfoHash: "not-a-hash"}}, false)
+	got := c.Check(context.Background(), []Target{{InfoHash: hashA}, {InfoHash: hashB}, {InfoHash: "not-a-hash"}}, false)
 
 	if len(got) != 2 {
 		t.Fatalf("got %d results, want 2 (the malformed hash is skipped)", len(got))
@@ -113,7 +113,7 @@ func TestCheckReusesRecentResults(t *testing.T) {
 	c := newTestChecker(f)
 	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 	c.now = func() time.Time { return now }
-	items := []Item{{InfoHash: hashA, Trackers: []string{u}}}
+	items := []Target{{InfoHash: hashA, Trackers: []string{u}}}
 
 	c.Check(context.Background(), items, false)
 	now = now.Add(2 * time.Minute)

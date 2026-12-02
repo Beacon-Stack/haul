@@ -56,8 +56,8 @@ type TrackerResult struct {
 	DurationMS int64  `json:"duration_ms"`
 }
 
-// Result is what the trackers said about one torrent.
-type Result struct {
+// Report is what the trackers said about one torrent.
+type Report struct {
 	InfoHash string `json:"info_hash"`
 	// Seeders and Leechers are the largest counts any one tracker
 	// reported. Peers announce to several trackers at once, so adding the
@@ -73,8 +73,8 @@ type Result struct {
 	Trackers      []TrackerResult `json:"trackers,omitempty"`
 }
 
-// Item is one torrent to check and the trackers to ask about it.
-type Item struct {
+// Target is one torrent to check and the trackers to ask about it.
+type Target struct {
 	InfoHash string   `json:"info_hash"`
 	Trackers []string `json:"trackers,omitempty"`
 }
@@ -95,7 +95,7 @@ type Checker struct {
 	now           func() time.Time
 
 	mu    sync.Mutex
-	cache map[string]Result
+	cache map[string]Report
 }
 
 // NewChecker returns a Checker that also asks extraTrackers about every
@@ -111,7 +111,7 @@ func NewCheckerWithScrape(extraTrackers []string, scrape ScrapeFunc) *Checker {
 		extraTrackers: extraTrackers,
 		scrape:        scrape,
 		now:           time.Now,
-		cache:         make(map[string]Result),
+		cache:         make(map[string]Report),
 	}
 }
 
@@ -128,10 +128,10 @@ func NormalizeHash(h string) (string, bool) {
 	return h, true
 }
 
-// Check asks the trackers about every item and returns one Result per
+// Check asks the trackers about every item and returns one Report per
 // valid item, in order. Items with a malformed hash are skipped. Results
 // newer than five minutes are reused unless fresh is set.
-func (c *Checker) Check(ctx context.Context, items []Item, fresh bool) []Result {
+func (c *Checker) Check(ctx context.Context, items []Target, fresh bool) []Report {
 	type want struct {
 		hash     string
 		trackers []string
@@ -152,7 +152,7 @@ func (c *Checker) Check(ctx context.Context, items []Item, fresh bool) []Result 
 		w.trackers = append(w.trackers, it.Trackers...)
 	}
 
-	results := make(map[string]Result, len(order))
+	results := make(map[string]Report, len(order))
 	// byTracker: which hashes each tracker gets asked about.
 	byTracker := make(map[string][]string)
 	var trackerOrder []string
@@ -243,14 +243,14 @@ func (c *Checker) Check(ctx context.Context, items []Item, fresh bool) []Result 
 	}
 	c.mu.Unlock()
 
-	out := make([]Result, 0, len(order))
+	out := make([]Report, 0, len(order))
 	for _, h := range order {
 		out = append(out, results[h])
 	}
 	return out
 }
 
-func summarize(hash string, trackers []TrackerResult, at time.Time) Result {
+func summarize(hash string, trackers []TrackerResult, at time.Time) Report {
 	// Trackers that answered first, most seeders first, then failures.
 	sort.SliceStable(trackers, func(i, j int) bool {
 		a, b := trackers[i], trackers[j]
@@ -259,7 +259,7 @@ func summarize(hash string, trackers []TrackerResult, at time.Time) Result {
 		}
 		return a.Seeders > b.Seeders
 	})
-	r := Result{InfoHash: hash, CheckedAt: at, Trackers: trackers, TrackersTried: len(trackers)}
+	r := Report{InfoHash: hash, CheckedAt: at, Trackers: trackers, TrackersTried: len(trackers)}
 	for _, t := range trackers {
 		if !t.OK {
 			continue
