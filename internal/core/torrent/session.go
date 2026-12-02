@@ -69,6 +69,12 @@ type Session struct {
 	// cfg.* at call time and are updated by the settings HTTP handler when
 	// the user flips a toggle in the UI. Without this layer, UI toggles
 	// are phantom writes that only touch the DB and never affect behavior.
+	// listenPort is the port the engine is bound to. announcePort, when
+	// non-zero, is the port told to trackers and peers instead; see
+	// announcePortListener.
+	listenPort   int
+	announcePort atomic.Int32
+
 	runtimeMu          sync.RWMutex
 	pauseOnComplete    bool
 	maxActiveDownloads int
@@ -308,6 +314,7 @@ func NewSession(cfg config.TorrentConfig, db *sql.DB, bus *events.Bus, logger *s
 
 	s := &Session{
 		client:             client,
+		listenPort:         client.LocalPort(),
 		db:                 db,
 		bus:                bus,
 		logger:             logger,
@@ -319,6 +326,16 @@ func NewSession(cfg config.TorrentConfig, db *sql.DB, bus *events.Bus, logger *s
 		maxActiveDownloads: cfg.MaxActiveDownloads,
 		downloadLimiter:    downloadLimiter,
 		uploadLimiter:      uploadLimiter,
+	}
+	// Before any torrent exists: see wrapListeners. The forwarded port is
+	// read here too so restored torrents announce it from the start;
+	// WatchForwardedPort follows later changes.
+	wrapListeners(client, &s.announcePort)
+	if cfg.ForwardedPortFile != "" {
+		if port, ok := readForwardedPort(cfg.ForwardedPortFile); ok {
+			s.announcePort.Store(int32(port))
+			logger.Info("announcing the VPN's forwarded port", "announce_port", port, "listen_port", s.listenPort)
+		}
 	}
 
 	// Runtime settings overlay: the `settings` DB table is the persistent

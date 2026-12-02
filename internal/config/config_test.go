@@ -42,6 +42,19 @@ func TestLoadFromEnv_Critical(t *testing.T) {
 		}
 	})
 
+	t.Run("torrent.forwarded_port_file", func(t *testing.T) {
+		t.Setenv("HAUL_TORRENT_FORWARDED_PORT_FILE", "/vpn-status/forwarded_port")
+		cfg, err := Load("")
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if cfg.Torrent.ForwardedPortFile != "/vpn-status/forwarded_port" {
+			t.Fatalf("HAUL_TORRENT_FORWARDED_PORT_FILE did not reach cfg.Torrent.ForwardedPortFile — "+
+				"got %q. Without it Haul announces a port nobody can reach — check "+
+				"v.SetDefault(\"torrent.forwarded_port_file\", ...) in load.go.", cfg.Torrent.ForwardedPortFile)
+		}
+	})
+
 	t.Run("pulse.url", func(t *testing.T) {
 		t.Setenv("HAUL_PULSE_URL", "http://pulse-test:9696")
 		cfg, err := Load("")

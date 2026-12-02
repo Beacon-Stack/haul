@@ -39,6 +39,9 @@ func Load(cfgFile string) (*Config, error) {
 	v.SetDefault("log.level", DefaultLog)
 	v.SetDefault("log.format", DefaultFmt)
 	v.SetDefault("torrent.listen_port", 6881)
+	// Empty means "announce the listen port". Registered so
+	// HAUL_TORRENT_FORWARDED_PORT_FILE is picked up.
+	v.SetDefault("torrent.forwarded_port_file", "")
 	v.SetDefault("torrent.enable_dht", true)
 	v.SetDefault("torrent.enable_pex", true)
 	v.SetDefault("torrent.enable_utp", true)
