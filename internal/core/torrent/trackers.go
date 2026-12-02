@@ -30,3 +30,12 @@ var DefaultPublicTrackers = [][]string{
 		"udp://tracker.tiny-vps.com:6969/announce",
 	},
 }
+
+// flattenTrackers returns every URL in a tiered tracker list.
+func flattenTrackers(tiers [][]string) []string {
+	var out []string
+	for _, tier := range tiers {
+		out = append(out, tier...)
+	}
+	return out
+}

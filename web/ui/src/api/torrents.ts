@@ -148,6 +148,56 @@ export function useTorrentPieces(hash: string) {
   });
 }
 
+// SwarmInfo mirrors internal/core/torrent/swarm.go's SwarmInfo: what
+// trackers report for a torrent, and how far Haul got with those peers.
+export interface SwarmTrackerResult {
+  url: string;
+  ok: boolean;
+  seeders: number;
+  leechers: number;
+  completed: number;
+  error?: string;
+  duration_ms: number;
+}
+
+export interface SwarmInfo {
+  tracker_seeders: number;
+  tracker_leechers: number;
+  tracker_known: boolean;
+  trackers_ok: number;
+  trackers_tried: number;
+  checked_at: string;
+  trackers: SwarmTrackerResult[];
+  found: number;
+  dialing: number;
+  connected: number;
+  connected_seeds: number;
+  incoming: number;
+  by_source: Record<string, number>;
+  listen_port: number;
+  announce_port: number;
+}
+
+// The peer counts are live; the tracker answers behind them are reused
+// by the server for five minutes, so polling this doesn't hammer trackers.
+export function useTorrentSwarm(hash: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["torrents", hash, "swarm"],
+    queryFn: () => apiFetch<SwarmInfo>(`/torrents/${hash}/swarm`),
+    enabled: !!hash && enabled,
+    refetchInterval: 10000,
+  });
+}
+
+// Asks the trackers again now instead of waiting out the five minutes.
+export function useRecheckSwarm(hash: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiFetch<SwarmInfo>(`/torrents/${hash}/swarm?fresh=true`),
+    onSuccess: (data) => qc.setQueryData(["torrents", hash, "swarm"], data),
+  });
+}
+
 export function useTorrentTrackers(hash: string) {
   return useQuery({
     queryKey: ["torrents", hash, "trackers"],

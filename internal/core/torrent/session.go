@@ -29,6 +29,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/beacon-stack/haul/internal/config"
+	"github.com/beacon-stack/haul/internal/core/swarm"
 	"github.com/beacon-stack/haul/internal/events"
 	"github.com/beacon-stack/haul/internal/version"
 )
@@ -69,6 +70,9 @@ type Session struct {
 	// cfg.* at call time and are updated by the settings HTTP handler when
 	// the user flips a toggle in the UI. Without this layer, UI toggles
 	// are phantom writes that only touch the DB and never affect behavior.
+	// swarm asks trackers for seeder and leecher counts; see Swarm.
+	swarm *swarm.Checker
+
 	// listenPort is the port the engine is bound to. announcePort, when
 	// non-zero, is the port told to trackers and peers instead; see
 	// announcePortListener.
@@ -315,6 +319,7 @@ func NewSession(cfg config.TorrentConfig, db *sql.DB, bus *events.Bus, logger *s
 	s := &Session{
 		client:             client,
 		listenPort:         client.LocalPort(),
+		swarm:              swarm.NewChecker(flattenTrackers(DefaultPublicTrackers)),
 		db:                 db,
 		bus:                bus,
 		logger:             logger,

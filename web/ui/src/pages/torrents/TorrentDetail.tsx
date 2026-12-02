@@ -17,6 +17,7 @@ import { torrentVisual, visualByKey } from "@/lib/torrentStatus";
 import PieceBar from "@/components/torrent/PieceBar";
 import PeerList from "@/components/torrent/PeerList";
 import TrackerList from "@/components/torrent/TrackerList";
+import SwarmPanel from "@/components/torrent/SwarmPanel";
 import CollapsibleSection from "@/components/torrent/CollapsibleSection";
 import StallCallout from "@/components/torrent/StallCallout";
 import { formatBytes, formatSpeed } from "@/lib/format";
@@ -191,6 +192,13 @@ export default function TorrentDetail() {
           <PieceBar hash={hash ?? ""} pieces={pieces} files={files ?? []} progress={t.progress} />
         </CollapsibleSection>
       )}
+
+      {/* Swarm — why the torrent has the peers it has: what trackers say
+          exists against what Haul found and connected to. Open while
+          downloading, when "why is this slow" is the question. */}
+      <CollapsibleSection label="Swarm" defaultOpen={t.progress < 1}>
+        <SwarmPanel hash={t.info_hash} />
+      </CollapsibleSection>
 
       {/* Peers — the "who are we talking to" table. Default open even for
           completed torrents because seeding peers are still meaningful. */}
