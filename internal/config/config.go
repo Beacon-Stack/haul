@@ -76,6 +76,10 @@ type TorrentConfig struct {
 	DefaultSeedTime int `mapstructure:"default_seed_time"`
 	// SeedLimitAction is what to do when seed limit is reached: "pause", "remove", "remove_with_data".
 	SeedLimitAction string `mapstructure:"seed_limit_action"`
+	// ForwardedPortFile is a file holding the VPN's forwarded port (Gluetun's
+	// VPN_PORT_FORWARDING_STATUS_FILE). When set, Haul announces that port
+	// instead of ListenPort and follows the file as the port changes.
+	ForwardedPortFile string `mapstructure:"forwarded_port_file"`
 	// EnableDHT enables the DHT peer discovery network.
 	EnableDHT bool `mapstructure:"enable_dht"`
 	// EnablePEX enables Peer Exchange.

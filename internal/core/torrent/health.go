@@ -25,9 +25,13 @@ type HealthReport struct {
 	StalledCount    int    `json:"stalled_count"`
 	EngineStatus    string `json:"engine_status"`
 	PeersConnected  int    `json:"peers_connected"`
-	VPNActive       bool   `json:"vpn_active"`
-	VPNInterface    string `json:"vpn_interface,omitempty"`
-	ExternalIP      string `json:"external_ip,omitempty"`
+	// ListenPort is the port the engine is bound to; AnnouncePort is the
+	// one told to trackers and peers (the VPN's forwarded port when known).
+	ListenPort   int    `json:"listen_port"`
+	AnnouncePort int    `json:"announce_port"`
+	VPNActive    bool   `json:"vpn_active"`
+	VPNInterface string `json:"vpn_interface,omitempty"`
+	ExternalIP   string `json:"external_ip,omitempty"`
 }
 
 // VPN Detection
@@ -108,6 +112,7 @@ func (s *Session) GetHealth() *HealthReport {
 	var activeDown, activeUp int64
 	var totalDownSpeed, totalUpSpeed int64
 	var totalPeers int
+	now := time.Now()
 
 	for _, mt := range s.torrents {
 		if mt.paused || !mt.ready.Load() {
@@ -118,11 +123,11 @@ func (s *Session) GetHealth() *HealthReport {
 
 		if mt.t.BytesMissing() > 0 {
 			activeDown++
-			totalDownSpeed += stats.ConnStats.BytesReadData.Int64()
+			totalDownSpeed += mt.downRate.sample(stats.ConnStats.BytesReadData.Int64(), now)
 			// Stall classification lives in internal/core/torrent/stall.go.
 		} else {
 			activeUp++
-			totalUpSpeed += stats.ConnStats.BytesWrittenData.Int64()
+			totalUpSpeed += mt.upRate.sample(stats.ConnStats.BytesWrittenData.Int64(), now)
 		}
 	}
 
@@ -142,6 +147,8 @@ func (s *Session) GetHealth() *HealthReport {
 		StalledCount:    stalledCount,
 		EngineStatus:    "healthy",
 		PeersConnected:  totalPeers,
+		ListenPort:      s.listenPort,
+		AnnouncePort:    s.AnnouncePort(),
 		VPNActive:       vpnActive,
 		VPNInterface:    vpnIface,
 		ExternalIP:      externalIP,

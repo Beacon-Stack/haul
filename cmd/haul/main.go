@@ -256,6 +256,12 @@ func main() {
 		}
 	}()
 
+	// Follow the VPN's forwarded port, so Haul announces a port peers
+	// can actually reach.
+	if cfg.Torrent.ForwardedPortFile != "" {
+		go session.WatchForwardedPort(context.Background(), cfg.Torrent.ForwardedPortFile)
+	}
+
 	// Background checkers
 	go func() {
 		seedTicker := time.NewTicker(60 * time.Second)
