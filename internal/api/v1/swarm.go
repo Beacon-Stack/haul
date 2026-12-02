@@ -25,13 +25,13 @@ const maxSwarmCheckItems = 50
 
 type swarmCheckInput struct {
 	Body struct {
-		Items []swarm.Item `json:"items" maxItems:"50" doc:"Torrents to check: info hash and the trackers from its magnet link"`
+		Items []swarm.Target `json:"items" maxItems:"50" doc:"Torrents to check: info hash and the trackers from its magnet link"`
 	}
 }
 
 type swarmCheckOutput struct {
 	Body struct {
-		Results []swarm.Result `json:"results"`
+		Results []swarm.Report `json:"results"`
 	}
 }
 
@@ -66,7 +66,7 @@ func RegisterSwarmRoutes(api huma.API, session *torrent.Session) {
 			items = items[:maxSwarmCheckItems]
 		}
 		out := &swarmCheckOutput{}
-		out.Body.Results = []swarm.Result{}
+		out.Body.Results = []swarm.Report{}
 		for _, r := range session.CheckSwarms(ctx, items) {
 			r.Trackers = nil
 			out.Body.Results = append(out.Body.Results, r)

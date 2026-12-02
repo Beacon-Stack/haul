@@ -82,7 +82,7 @@ func (s *Session) Swarm(ctx context.Context, hash string, fresh bool) (*SwarmInf
 	for _, t := range trackers {
 		urls = append(urls, t.URL)
 	}
-	if res := s.swarm.Check(ctx, []swarm.Item{{InfoHash: hash, Trackers: urls}}, fresh); len(res) == 1 {
+	if res := s.swarm.Check(ctx, []swarm.Target{{InfoHash: hash, Trackers: urls}}, fresh); len(res) == 1 {
 		r := res[0]
 		info.TrackerSeeders, info.TrackerLeechers, info.TrackerKnown = r.Seeders, r.Leechers, r.Known
 		info.TrackersOK, info.TrackersTried, info.CheckedAt = r.TrackersOK, r.TrackersTried, r.CheckedAt
@@ -118,6 +118,6 @@ func (s *Session) Swarm(ctx context.Context, hash string, fresh bool) (*SwarmInf
 
 // CheckSwarms asks trackers about torrents that may not be in Haul at
 // all, for Pilot and Prism to check a release before grabbing it.
-func (s *Session) CheckSwarms(ctx context.Context, items []swarm.Item) []swarm.Result {
+func (s *Session) CheckSwarms(ctx context.Context, items []swarm.Target) []swarm.Report {
 	return s.swarm.Check(ctx, items, false)
 }
