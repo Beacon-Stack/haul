@@ -86,6 +86,10 @@ type Session struct {
 	// page. See DownloadDir.
 	downloadDir string
 
+	// mmapPool unmaps the files of torrents that have gone idle; see
+	// idle_storage.go.
+	mmapPool *mmapPool
+
 	// pieceCompletion is shared by every per-torrent storage (see
 	// storage.go); storages caches one storage per save folder.
 	pieceCompletion storage.PieceCompletion
@@ -195,7 +199,12 @@ func NewSession(cfg config.TorrentConfig, db *sql.DB, bus *events.Bus, logger *s
 	// library author's example client) uses NewMMap; we'd been on the
 	// older default. Same on-disk layout — bolt-backed completion store
 	// is unchanged, so existing torrents resume cleanly after the swap.
-	ltCfg.DefaultStorage = storage.NewMMapWithCompletion(cfg.DownloadDir, pieceCompletion)
+	//
+	// The mapping is our own (idle_storage.go) rather than anacrolix's
+	// NewMMap: same I/O path while data moves, but a torrent that has gone
+	// quiet is unmapped instead of holding page tables until it's removed.
+	pool := newMMapPool()
+	ltCfg.DefaultStorage = newIdleStorage(cfg.DownloadDir, pieceCompletion, pool)
 	ltCfg.HTTPUserAgent = version.AppName + "/" + version.Version
 	ltCfg.NoDefaultPortForwarding = true // UPnP doesn't work through VPN tunnels
 
@@ -313,6 +322,7 @@ func NewSession(cfg config.TorrentConfig, db *sql.DB, bus *events.Bus, logger *s
 		client, err = lt.NewClient(ltCfg)
 	}
 	if err != nil {
+		pool.Close()
 		return nil, fmt.Errorf("creating torrent client: %w", err)
 	}
 
@@ -327,6 +337,7 @@ func NewSession(cfg config.TorrentConfig, db *sql.DB, bus *events.Bus, logger *s
 		torrents:           make(map[string]*managedTorrent),
 		startedAt:          time.Now(),
 		pieceCompletion:    pieceCompletion,
+		mmapPool:           pool,
 		pauseOnComplete:    cfg.PauseOnComplete,
 		maxActiveDownloads: cfg.MaxActiveDownloads,
 		downloadLimiter:    downloadLimiter,
@@ -529,6 +540,9 @@ func (s *Session) Resume(hash string) error {
 // "database not open" on bolt).
 func (s *Session) Close() {
 	s.client.Close()
+	if s.mmapPool != nil {
+		s.mmapPool.Close()
+	}
 }
 
 // PauseOnComplete returns the runtime-effective value of the pause-on-
