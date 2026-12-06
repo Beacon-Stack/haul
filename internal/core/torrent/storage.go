@@ -14,7 +14,8 @@ import (
 // Per-torrent storage.
 //
 // anacrolix writes a torrent's data through the storage it was added
-// with, so each torrent is added with mmap storage rooted at its own save
+// with, so each torrent is added with mmap storage (see idle_storage.go,
+// which unmaps torrents that have gone quiet) rooted at its own save
 // path (explicit, per category, or <download dir>/<category>). With the
 // client's default storage every file would land in the download dir
 // root, whatever save path Haul reports to Pilot and Prism.
@@ -39,10 +40,10 @@ func (s *Session) storageFor(dir string) storage.ClientImpl {
 	if s.storages == nil {
 		s.storages = make(map[string]storage.ClientImpl)
 	}
-	// Never closed individually: closing an mmap client closes its piece
+	// Never closed individually: closing a storage closes its piece
 	// completion, which is shared. The shared store is closed with the
 	// client's default storage when the session shuts down.
-	st := storage.NewMMapWithCompletion(dir, s.pieceCompletion)
+	st := newIdleStorage(dir, s.pieceCompletion, s.mmapPool)
 	s.storages[dir] = st
 	return st
 }
