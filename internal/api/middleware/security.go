@@ -3,7 +3,6 @@ package middleware
 import (
 	"log/slog"
 	"net/http"
-	"time"
 )
 
 // SecurityHeaders sets defensive HTTP response headers on every response.
@@ -18,21 +17,6 @@ func SecurityHeaders(next http.Handler) http.Handler {
 			"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' blob: ws: wss:; worker-src 'self' blob:")
 		next.ServeHTTP(w, r)
 	})
-}
-
-// RequestLogger logs each HTTP request.
-func RequestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			start := time.Now()
-			next.ServeHTTP(w, r)
-			logger.Info("request",
-				"method", r.Method,
-				"path", r.URL.Path,
-				"duration_ms", time.Since(start).Milliseconds(),
-			)
-		})
-	}
 }
 
 // Recovery recovers from panics in HTTP handlers.
