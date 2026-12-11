@@ -93,7 +93,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// 10 MiB decoded-payload limit (maxTorrentFileBytes) — each layer only
 	// needs to be generous enough not to shadow the one below it.
 	r.Use(middleware.MaxRequestBodySize(50 << 20))
-	r.Use(middleware.RequestLogger(cfg.Logger))
+	r.Use(beaconlog.RequestLogger(cfg.Logger, beaconlog.RequestOptions{Quiet: []string{"/health", "/api/v1/health"}}))
 	r.Use(middleware.Recovery(cfg.Logger))
 
 	// Who may use the app: by default the local network without a login.
