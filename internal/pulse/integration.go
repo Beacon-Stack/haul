@@ -38,7 +38,13 @@ type PeerService struct {
 	Name   string `json:"name"`
 	Type   string `json:"type"`
 	APIURL string `json:"api_url"`
-	APIKey string `json:"api_key"`
+	// APIAddr is APIURL with the host name replaced by the IP address
+	// Pulse resolves it to. Haul usually shares the VPN container's
+	// network, whose name server does not know the other containers,
+	// so the name in APIURL cannot be looked up from here. Empty from a
+	// Pulse that does not send it.
+	APIAddr string `json:"api_addr"`
+	APIKey  string `json:"api_key"`
 }
 
 // DiscoverWithKeys returns siblings registered with Pulse, including

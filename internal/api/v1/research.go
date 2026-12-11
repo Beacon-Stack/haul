@@ -21,8 +21,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"time"
 
@@ -84,10 +86,11 @@ func RegisterResearchRoutes(api huma.API, session *torrent.Session, integ *pulse
 		if err != nil {
 			return nil, huma.Error503ServiceUnavailable("Pulse unreachable: " + err.Error())
 		}
-		var apiURL, apiKey string
+		var apiURL, apiAddr, apiKey string
 		for _, s := range services {
 			if s.Name == rec.Requester {
 				apiURL = s.APIURL
+				apiAddr = s.APIAddr
 				apiKey = s.APIKey
 				break
 			}
@@ -101,8 +104,13 @@ func RegisterResearchRoutes(api huma.API, session *torrent.Session, integ *pulse
 
 		// 3. Server-side call to the sibling's research endpoint.
 		out, callErr := callSiblingResearch(ctx, apiURL, apiKey, in.Hash)
+		if isNameLookupFailure(callErr) && apiAddr != "" {
+			// Haul shares the VPN's network and cannot look the app's
+			// name up; Pulse can, and sent its address too.
+			out, callErr = callSiblingResearch(ctx, apiAddr, apiKey, in.Hash)
+		}
 		if callErr != nil {
-			return nil, huma.NewError(http.StatusBadGateway, "sibling research call failed", callErr)
+			return nil, huma.NewError(http.StatusBadGateway, fmt.Sprintf("%s could not be asked: %s", rec.Requester, callErr), callErr)
 		}
 		return &researchOutput{Body: *out}, nil
 	})
@@ -127,7 +135,9 @@ func callSiblingResearch(ctx context.Context, baseURL, apiKey, infoHash string) 
 	req.Header.Set("X-Api-Key", apiKey)
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{Timeout: 30 * time.Second}
+	// A search of every indexer takes a while; stay under Haul's own
+	// 60-second limit for answering the browser.
+	client := &http.Client{Timeout: 50 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("call sibling: %w", err)
@@ -147,4 +157,11 @@ func callSiblingResearch(ctx context.Context, baseURL, apiKey, infoHash string) 
 		return nil, fmt.Errorf("decode sibling response: %w (body=%s)", err, string(body))
 	}
 	return &out, nil
+}
+
+// isNameLookupFailure reports whether a call failed because the host
+// name could not be resolved, as opposed to the host not answering.
+func isNameLookupFailure(err error) bool {
+	var dnsErr *net.DNSError
+	return errors.As(err, &dnsErr)
 }
