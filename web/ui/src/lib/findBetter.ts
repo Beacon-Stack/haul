@@ -1,10 +1,10 @@
-// "Find a better release" for a torrent that has stalled.
+// "Find a better release" for a download that has stalled or is too slow.
 //
 // Haul cannot search: it does not know the indexers or what the torrent
 // was for. The app that asked for the torrent (Pilot or Prism) does, so
 // Haul asks it, through POST /api/v1/torrents/{hash}/research. That app
-// blocks the stalled release, removes the torrent from Haul and
-// downloads the best other release it finds.
+// blocks this release, removes the torrent from Haul and downloads the
+// best other release it finds.
 
 import { toast } from "sonner";
 import { useConfirm } from "@beacon-shared/ConfirmDialog";
@@ -18,11 +18,12 @@ export function requesterApp(t: Pick<TorrentInfo, "requester">): "Pilot" | "Pris
 }
 
 /**
- * True while the torrent is stalled: either it is downloading and gets
- * nothing, or Haul gave up and paused it (stalled_at).
+ * True when another release can be asked for: an app requested the
+ * torrent and it has not finished. It does not have to be stalled: a
+ * download that is merely slow can be swapped for another release too.
  */
-export function isStalledNow(t: Pick<TorrentInfo, "status" | "stalled" | "stalled_at">): boolean {
-  return !!t.stalled_at || (t.status === "downloading" && t.stalled);
+export function canFindBetter(t: Pick<TorrentInfo, "requester" | "status">): boolean {
+  return requesterApp(t) !== null && t.status !== "completed" && t.status !== "seeding";
 }
 
 /**
@@ -43,16 +44,19 @@ export function useFindBetter(onReplaced?: () => void) {
       confirmLabel: "Find a better release",
     });
     if (!ok) return;
+    // The app searches every indexer, which takes about half a minute.
+    // One notice stays up for that time and then turns into the result.
+    const notice = toast.loading(`${app} is searching for another release…`);
     research.mutate(t.info_hash, {
       onSuccess: (r) => {
         if (r.result === "grabbed") {
-          toast.success(`${app} is downloading another release: ${r.release_title}`);
+          toast.success(`${app} is downloading another release: ${r.release_title}`, { id: notice });
           onReplaced?.();
         } else {
-          toast.error(r.reason || `${app} found no other release`);
+          toast.error(r.reason || `${app} found no other release`, { id: notice });
         }
       },
-      onError: (e) => toast.error((e as Error).message),
+      onError: (e) => toast.error((e as Error).message, { id: notice }),
     });
   }
 

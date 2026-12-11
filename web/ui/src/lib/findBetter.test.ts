@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isStalledNow, requesterApp } from "./findBetter";
+import { canFindBetter, requesterApp } from "./findBetter";
 
 describe("requesterApp", () => {
   it("names the app that asked for the torrent", () => {
@@ -14,18 +14,19 @@ describe("requesterApp", () => {
   });
 });
 
-describe("isStalledNow", () => {
-  it("is true while a download gets nothing", () => {
-    expect(isStalledNow({ status: "downloading", stalled: true })).toBe(true);
+describe("canFindBetter", () => {
+  it("is true for an unfinished torrent an app asked for, stalled or not", () => {
+    expect(canFindBetter({ requester: "prism", status: "downloading" })).toBe(true);
+    expect(canFindBetter({ requester: "pilot", status: "paused" })).toBe(true);
+    expect(canFindBetter({ requester: "pilot", status: "queued" })).toBe(true);
   });
 
-  it("is true once Haul gave up and paused the torrent", () => {
-    expect(isStalledNow({ status: "paused", stalled: false, stalled_at: "2026-12-11T00:00:00Z" })).toBe(true);
+  it("is false once the torrent has finished", () => {
+    expect(canFindBetter({ requester: "prism", status: "completed" })).toBe(false);
+    expect(canFindBetter({ requester: "prism", status: "seeding" })).toBe(false);
   });
 
-  it("is false for a healthy download, and for a finished torrent that is merely idle", () => {
-    expect(isStalledNow({ status: "downloading", stalled: false })).toBe(false);
-    expect(isStalledNow({ status: "seeding", stalled: true })).toBe(false);
-    expect(isStalledNow({ status: "paused", stalled: false })).toBe(false);
+  it("is false for a torrent added by hand", () => {
+    expect(canFindBetter({ status: "downloading" })).toBe(false);
   });
 });
