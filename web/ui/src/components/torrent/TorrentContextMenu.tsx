@@ -42,8 +42,8 @@ import {
   useForceStartTorrent,
   useRecheckTorrent,
   useReannounceTorrent,
-  useResearchTorrent,
 } from "@/api/torrents";
+import { isStalledNow, requesterApp, useFindBetter } from "@/lib/findBetter";
 
 export interface ContextMenuTarget {
   torrent: TorrentInfo;
@@ -75,7 +75,7 @@ export default function TorrentContextMenu({ target, onClose, onOpenSubmodal }: 
   const forceStart = useForceStartTorrent();
   const recheck = useRecheckTorrent();
   const reannounce = useReannounceTorrent();
-  const research = useResearchTorrent();
+  const better = useFindBetter();
 
   // Close on outside click / ESC / scroll / resize.
   useEffect(() => {
@@ -235,26 +235,16 @@ export default function TorrentContextMenu({ target, onClose, onOpenSubmodal }: 
         )}
       />
 
-      {/* Re-search — gated on stalled + arr-requested. The most useful
-          action when a torrent has gone dead, so it lives near the top. */}
-      {isStalled && (t.requester === "pilot" || t.requester === "prism") && (
+      {/* Offered for any stalled torrent an app asked for: the most
+          useful action when a torrent has gone dead, so it sits near the
+          top. */}
+      {isStalledNow(t) && requesterApp(t) && (
         <>
           <Divider />
           <Item
             icon={Search}
-            label={`Re-search via ${t.requester === "pilot" ? "Pilot" : "Prism"}`}
-            onClick={run(() =>
-              research.mutate(t.info_hash, {
-                onSuccess: (r) => {
-                  if (r.result === "grabbed") {
-                    toast.success(`Grabbed alternative: ${r.release_title}`);
-                  } else {
-                    toast.error(r.reason || "No alternative releases available");
-                  }
-                },
-                onError: (e) => toast.error((e as Error).message),
-              }),
-            )}
+            label={`Find a better release (${requesterApp(t)})…`}
+            onClick={run(() => void better.find(t))}
           />
         </>
       )}

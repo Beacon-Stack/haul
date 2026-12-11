@@ -8,8 +8,8 @@
 // The "doesn't render" case lives in TorrentDetail.test.tsx — that's
 // where the conditional render decision happens, not in this leaf.
 
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
 import StallCallout from "./StallCallout";
 import type { StallInfo } from "@/api/torrents";
 
@@ -59,5 +59,28 @@ describe("StallCallout", () => {
   it("formats hour-scale inactive durations as Xh Ym", () => {
     render(<StallCallout stall={makeStall({ inactive_secs: 3 * 3600 + 25 * 60 + 10 })} />);
     expect(screen.getByText(/Inactive for 3h 25m/)).toBeInTheDocument();
+  });
+
+  it("offers to find a better release when an app asked for the torrent", () => {
+    const onFindBetter = vi.fn();
+    render(<StallCallout stall={makeStall()} app="Pilot" onFindBetter={onFindBetter} />);
+    fireEvent.click(screen.getByRole("button", { name: "Find a better release" }));
+    expect(onFindBetter).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Pilot blocks this release/)).toBeInTheDocument();
+  });
+
+  it("says the app is searching and takes no second click meanwhile", () => {
+    const onFindBetter = vi.fn();
+    render(<StallCallout stall={makeStall()} app="Prism" onFindBetter={onFindBetter} finding />);
+    const button = screen.getByRole("button", { name: "Prism is searching…" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onFindBetter).not.toHaveBeenCalled();
+  });
+
+  it("explains why there is nothing to search with for a torrent added by hand", () => {
+    render(<StallCallout stall={makeStall()} app={null} onFindBetter={vi.fn()} />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByText(/added by hand/)).toBeInTheDocument();
   });
 });

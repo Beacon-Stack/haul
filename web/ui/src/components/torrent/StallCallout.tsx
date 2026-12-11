@@ -70,9 +70,18 @@ function formatInactive(secs: number): string {
 
 interface Props {
   stall: StallInfo;
+  /**
+   * The app that asked for the torrent ("Pilot", "Prism"), or null when it
+   * was added by hand. Left out, the callout offers nothing to do.
+   */
+  app?: string | null;
+  /** Asks that app to find another release. */
+  onFindBetter?: () => void;
+  /** True while the app is searching. */
+  finding?: boolean;
 }
 
-export default function StallCallout({ stall }: Props) {
+export default function StallCallout({ stall, app, onFindBetter, finding }: Props) {
   const sev = severityVisual(stall.level);
   return (
     <div
@@ -122,6 +131,39 @@ export default function StallCallout({ stall }: Props) {
       >
         Inactive for {formatInactive(stall.inactive_secs)}
       </span>
+      {/* What to do about it. Only the app that asked for the torrent can
+          search for another release; one added by hand has no such app. */}
+      {app && onFindBetter && (
+        <div style={{ flexBasis: "100%", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            onClick={onFindBetter}
+            disabled={finding}
+            style={{
+              height: 30,
+              padding: "0 12px",
+              fontSize: 13,
+              fontWeight: 500,
+              borderRadius: 6,
+              border: "1px solid var(--color-border-default)",
+              background: "var(--color-bg-elevated)",
+              color: "var(--color-text-primary)",
+              cursor: finding ? "default" : "pointer",
+              opacity: finding ? 0.6 : 1,
+            }}
+          >
+            {finding ? `${app} is searching…` : "Find a better release"}
+          </button>
+          <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+            {app} blocks this release and downloads another one.
+          </span>
+        </div>
+      )}
+      {app === null && (
+        <div style={{ flexBasis: "100%", fontSize: 12, color: "var(--color-text-secondary)" }}>
+          This torrent was added by hand, so no app can search for another release.
+        </div>
+      )}
     </div>
   );
 }
