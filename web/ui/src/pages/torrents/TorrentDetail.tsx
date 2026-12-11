@@ -20,6 +20,7 @@ import TrackerList from "@/components/torrent/TrackerList";
 import SwarmPanel from "@/components/torrent/SwarmPanel";
 import CollapsibleSection from "@/components/torrent/CollapsibleSection";
 import StallCallout from "@/components/torrent/StallCallout";
+import { requesterApp, useFindBetter } from "@/lib/findBetter";
 import { formatBytes, formatSpeed } from "@/lib/format";
 
 // Status colours / labels come from the canonical helper in
@@ -46,6 +47,9 @@ export default function TorrentDetail() {
   // callout only when the backend has explicitly classified the torrent
   // as stalled (zero-init or absent → no callout).
   const { data: stall } = useTorrentStall(hash ?? "");
+  // Another release replaces this torrent, so there is nothing left to
+  // show here: go back to the list.
+  const better = useFindBetter(() => navigate("/"));
 
   async function handleDelete() {
     if (!t) return;
@@ -167,7 +171,14 @@ export default function TorrentDetail() {
           + inactive duration) when /api/v1/torrents/{hash}/stall reports a
           non-zero stall. The "Status: Stalled" facts cell only signals THAT
           a torrent is stalled; this banner explains WHY. */}
-      {stall?.stalled && <StallCallout stall={stall} />}
+      {stall && (stall.stalled || t.stalled_at) && (
+        <StallCallout
+          stall={stall}
+          app={requesterApp(t)}
+          onFindBetter={() => void better.find(t)}
+          finding={better.pending}
+        />
+      )}
 
       {/* Facts grid */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 10, marginBottom: 28 }}>
