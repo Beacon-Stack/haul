@@ -10,7 +10,7 @@ import {
   useTorrentTrackers,
   useTorrentStall,
 } from "@/api/torrents";
-import { Pause, Play, Trash2, FileText, Link2, Hash, Download } from "lucide-react";
+import { Pause, Play, Trash2, FileText, Link2, Hash, Download, Search } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@beacon-shared/ConfirmDialog";
 import { torrentVisual, visualByKey } from "@/lib/torrentStatus";
@@ -20,7 +20,7 @@ import TrackerList from "@/components/torrent/TrackerList";
 import SwarmPanel from "@/components/torrent/SwarmPanel";
 import CollapsibleSection from "@/components/torrent/CollapsibleSection";
 import StallCallout from "@/components/torrent/StallCallout";
-import { requesterApp, useFindBetter } from "@/lib/findBetter";
+import { canFindBetter, requesterApp, useFindBetter } from "@/lib/findBetter";
 import { formatBytes, formatSpeed } from "@/lib/format";
 
 // Status colours / labels come from the canonical helper in
@@ -89,6 +89,8 @@ export default function TorrentDetail() {
   }
 
   const visual = torrentVisual(t);
+  // The stall banner is up: it carries its own "Find a better release".
+  const showStall = !!stall && (stall.stalled || !!t.stalled_at);
   const facts = [
     { label: "Status", value: visual.label, color: visual.color },
     { label: "Size", value: formatBytes(t.size) },
@@ -142,6 +144,18 @@ export default function TorrentDetail() {
           >
             <Download size={13} /> .torrent
           </a>
+          {/* For a download that is slow rather than stalled. A stalled
+              one has the same button in its banner below. */}
+          {canFindBetter(t) && !showStall && (
+            <button
+              onClick={() => void better.find(t)}
+              disabled={better.pending}
+              title={`Have ${requesterApp(t)} block this release and download another one`}
+              style={{ ...ghostBtnStyle, opacity: better.pending ? 0.6 : 1 }}
+            >
+              <Search size={13} /> {better.pending ? "Searching…" : "Find a better release"}
+            </button>
+          )}
           {t.status === "paused" ? (
             <button onClick={() => resume.mutate(t.info_hash)} style={btnStyle("var(--color-accent)")}>
               <Play size={13} /> Resume
@@ -171,7 +185,7 @@ export default function TorrentDetail() {
           + inactive duration) when /api/v1/torrents/{hash}/stall reports a
           non-zero stall. The "Status: Stalled" facts cell only signals THAT
           a torrent is stalled; this banner explains WHY. */}
-      {stall && (stall.stalled || t.stalled_at) && (
+      {stall && showStall && (
         <StallCallout
           stall={stall}
           app={requesterApp(t)}

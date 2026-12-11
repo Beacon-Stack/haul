@@ -43,7 +43,7 @@ import {
   useRecheckTorrent,
   useReannounceTorrent,
 } from "@/api/torrents";
-import { isStalledNow, requesterApp, useFindBetter } from "@/lib/findBetter";
+import { canFindBetter, requesterApp, useFindBetter } from "@/lib/findBetter";
 
 export interface ContextMenuTarget {
   torrent: TorrentInfo;
@@ -235,10 +235,9 @@ export default function TorrentContextMenu({ target, onClose, onOpenSubmodal }: 
         )}
       />
 
-      {/* Offered for any stalled torrent an app asked for: the most
-          useful action when a torrent has gone dead, so it sits near the
-          top. */}
-      {isStalledNow(t) && requesterApp(t) && (
+      {/* Offered for any unfinished torrent an app asked for, stalled or
+          only slow. */}
+      {canFindBetter(t) && (
         <>
           <Divider />
           <Item
