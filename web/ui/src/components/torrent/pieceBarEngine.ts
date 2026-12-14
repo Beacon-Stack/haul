@@ -26,7 +26,9 @@ import {
 // with a quiet blink.
 //
 // With animation off the bar is a plain strip that fills in, and nothing
-// moves.
+// moves. While the torrent isn't downloading (paused, queued) the pieces
+// it left half done are drawn still, so the bar doesn't look busy when
+// nothing is arriving.
 
 export interface BarColors {
   downloading: string;
@@ -53,6 +55,7 @@ export class PieceBarEngine {
   private width = 0;
   private animate = false;
   private streamLive = false;
+  private active = true;
   private colors: BarColors;
   private rgb: { downloading: Rgb; flash: Rgb } = { downloading: [59, 158, 255], flash: [214, 235, 255] };
   private segments: FileSegment[] = [];
@@ -138,6 +141,14 @@ export class PieceBarEngine {
 
   setStreamLive(live: boolean): void {
     this.streamLive = live;
+  }
+
+  // setActive says whether the torrent is downloading. When it isn't,
+  // in-progress pieces hold still at their level.
+  setActive(active: boolean): void {
+    if (active === this.active) return;
+    this.active = active;
+    this.kick();
   }
 
   // resize sets the bar's width and whether it animates. Pieces in the
@@ -407,7 +418,8 @@ export class PieceBarEngine {
     }
 
     // Pieces in progress: a level that rises as the piece downloads, with
-    // a band of light moving across. With animation off, a flat tint.
+    // a band of light moving across. With animation off, a flat tint; with
+    // the torrent not downloading, the level alone, dimmed and still.
     let anyPartial = false;
     ctx.fillStyle = this.colors.downloading;
     for (let c = 0; c < this.cells; c++) {
@@ -421,6 +433,12 @@ export class PieceBarEngine {
       if (!this.animate) {
         ctx.globalAlpha = 0.45;
         ctx.fillRect(x, top, drawW, H);
+        continue;
+      }
+      if (!this.active) {
+        this.shown[c] = target;
+        ctx.globalAlpha = 0.28;
+        ctx.fillRect(x, top + H - H * target, drawW, H * target);
         continue;
       }
       this.shown[c] = approach(this.shown[c], target, dt);
@@ -553,7 +571,7 @@ export class PieceBarEngine {
     // Keep drawing only while something is moving.
     const moving =
       this.arrivals.length > 0 || this.ripples.length > 0 || this.soft.length > 0 ||
-      this.pulses.length > 0 || this.sparks.length > 0 || sweeping || (this.animate && anyPartial);
+      this.pulses.length > 0 || this.sparks.length > 0 || sweeping || (this.animate && this.active && anyPartial);
     if (moving) this.kick();
     else this.lastFrame = 0;
   }

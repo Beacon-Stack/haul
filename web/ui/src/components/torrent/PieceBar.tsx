@@ -21,6 +21,7 @@ interface PieceBarProps {
   pieces: PiecesInfo;
   files: TorrentFile[];
   progress: number; // 0..1
+  downloading: boolean; // false while paused or queued: nothing is arriving
 }
 
 // Canvas needs concrete colours, not CSS variables, so they are read from
@@ -43,7 +44,7 @@ function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export default function PieceBar({ hash, pieces, files, progress }: PieceBarProps) {
+export default function PieceBar({ hash, pieces, files, progress, downloading }: PieceBarProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<PieceBarEngine | null>(null);
   const colors = useThemeColors();
@@ -87,6 +88,10 @@ export default function PieceBar({ hash, pieces, files, progress }: PieceBarProp
   useEffect(() => {
     engineRef.current?.setSegments(segments);
   }, [waiting, colors, segments]);
+
+  useEffect(() => {
+    engineRef.current?.setActive(downloading);
+  }, [waiting, colors, downloading]);
 
   useEffect(() => {
     engineRef.current?.applySnapshot(pieces.runs, pieces.num_pieces);
