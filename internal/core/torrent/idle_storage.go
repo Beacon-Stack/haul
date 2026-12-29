@@ -110,6 +110,23 @@ func (p *mmapPool) remove(t *idleTorrent) {
 	p.mu.Unlock()
 }
 
+// counts returns how many torrents have storage open and how many of
+// those are mapped right now.
+func (p *mmapPool) counts() (open, mapped int) {
+	p.mu.Lock()
+	all := make([]*idleTorrent, 0, len(p.torrents))
+	for t := range p.torrents {
+		all = append(all, t)
+	}
+	p.mu.Unlock()
+	for _, t := range all {
+		if t.mapped() {
+			mapped++
+		}
+	}
+	return len(all), mapped
+}
+
 // idleStorage is a storage.ClientImpl rooted at one directory.
 type idleStorage struct {
 	baseDir string

@@ -187,7 +187,7 @@ func (s *Session) SetPriority(hash string, priority int) error {
 // torrent there, so it keeps downloading and seeding from the new folder.
 // (Moving the files alone left the torrent writing to the old folder.)
 // The move is a rename, so newPath must be on the same filesystem.
-func (s *Session) SetLocation(hash, newPath string) error {
+func (s *Session) SetLocation(hash, newPath string) (moveErr error) {
 	if newPath == "" || !filepath.IsAbs(newPath) {
 		return fmt.Errorf("location must be an absolute path")
 	}
@@ -207,6 +207,7 @@ func (s *Session) SetLocation(hash, newPath string) error {
 	if filepath.Clean(oldPath) == newPath {
 		return nil
 	}
+	defer func() { s.countMove(moveErr) }()
 	if err := os.MkdirAll(newPath, 0o755); err != nil {
 		return fmt.Errorf("creating new path: %w", err)
 	}

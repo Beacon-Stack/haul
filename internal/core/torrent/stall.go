@@ -164,6 +164,8 @@ type StallInfo struct {
 // Both classes are suppressed during the sessionStartupGrace window
 // (default 10 min) because anacrolix itself is still warming up.
 func (s *Session) CheckStalls(ctx context.Context) {
+	s.stallsChecked.Store(time.Now().Unix())
+
 	// Skip the entire pass during the session startup grace window.
 	if time.Since(s.startedAt) < sessionStartupGrace {
 		return

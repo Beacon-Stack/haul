@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -23,6 +24,7 @@ type Hub struct {
 	mu      sync.Mutex
 	clients map[chan []byte]struct{}
 	logger  *slog.Logger
+	dropped atomic.Int64
 }
 
 // NewHub creates a Hub that broadcasts events to connected WebSocket clients.
@@ -32,6 +34,17 @@ func NewHub(logger *slog.Logger) *Hub {
 		logger:  logger,
 	}
 }
+
+// Clients is how many browsers are connected.
+func (h *Hub) Clients() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.clients)
+}
+
+// Dropped is how many events were not delivered because a browser was
+// too slow to take them.
+func (h *Hub) Dropped() int64 { return h.dropped.Load() }
 
 // HandleEvent implements events.Handler.
 func (h *Hub) HandleEvent(_ context.Context, e events.Event) {
@@ -47,6 +60,7 @@ func (h *Hub) HandleEvent(_ context.Context, e events.Event) {
 		select {
 		case ch <- data:
 		default:
+			h.dropped.Add(1)
 			h.logger.Warn("ws: client send buffer full — dropping event")
 		}
 	}

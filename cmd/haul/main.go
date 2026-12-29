@@ -16,6 +16,7 @@ import (
 
 	"github.com/beacon-stack/haul/internal/api"
 	"github.com/beacon-stack/haul/internal/api/ws"
+	"github.com/beacon-stack/haul/internal/appmetrics"
 	"github.com/beacon-stack/haul/internal/config"
 	"github.com/beacon-stack/haul/internal/core/activity"
 	"github.com/beacon-stack/haul/internal/core/category"
@@ -32,6 +33,7 @@ import (
 	beaconlog "github.com/beacon-stack/pulse/pkg/log"
 	"github.com/beacon-stack/pulse/pkg/log/plugins/file"
 	"github.com/beacon-stack/pulse/pkg/log/plugins/loki"
+	"github.com/beacon-stack/pulse/pkg/metrics"
 	"github.com/beacon-stack/pulse/pkg/notify"
 )
 
@@ -76,6 +78,10 @@ func main() {
 		Level:   cfg.Log.Level,
 		Format:  cfg.Log.Format,
 	})
+	// What /metrics serves. The logger is wrapped first, so every line
+	// written from here on is counted by level.
+	appMetrics := metrics.New(metrics.Options{App: "haul", Version: version.Version, BuildTime: version.BuildTime})
+	logger = appMetrics.WrapLogger(logger)
 	slog.SetDefault(logger)
 	defer logSystem.Close(context.Background())
 
@@ -166,6 +172,7 @@ func main() {
 
 	// Event bus
 	bus := events.New(logger)
+	appmetrics.CountEvents(appMetrics, bus)
 
 	// WebSocket hub
 	wsHub := ws.NewHub(logger)
@@ -184,6 +191,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer session.Close()
+	session.Instrument(appMetrics.Registerer())
 
 	logger.Info("torrent engine started",
 		"download_dir", cfg.Torrent.DownloadDir,
@@ -211,6 +219,7 @@ func main() {
 	}
 	if pulseIntegration != nil {
 		defer pulseIntegration.Close()
+		pulseIntegration.Client.Instrument(appMetrics.Registerer())
 	}
 
 	// Services
@@ -223,6 +232,7 @@ func main() {
 	// brought over as channels once.
 	notifyStore, notifyOutbox, err := notifications.Setup(context.Background(), notifications.Deps{
 		DB: database.SQL, Torrents: session, Bus: bus, Log: logger, Webhooks: cfg.Webhooks,
+		Metrics: appMetrics.Registerer(),
 		Hub: func() notify.Hub {
 			if pulseIntegration == nil || pulseIntegration.Client == nil {
 				return nil
@@ -329,6 +339,15 @@ func main() {
 		)
 	}
 
+	appMetrics.DB(database.SQL, "main")
+	appmetrics.Register(appMetrics, appmetrics.Deps{
+		Session:    session,
+		Categories: categorySvc,
+		DB:         database.SQL,
+		DataDir:    dataDir,
+		WSHub:      wsHub,
+	})
+
 	// HTTP router
 	router := api.NewRouter(api.RouterConfig{
 		Gate:         gate,
@@ -346,18 +365,13 @@ func main() {
 		DockerLogs:   dockerLogs,
 		NotifyStore:  notifyStore,
 		NotifyOutbox: notifyOutbox,
+		Metrics:      appMetrics,
 	})
-
-	// Mount the embedded web UI as a catch-all.
-	mux := http.NewServeMux()
-	mux.Handle("/api/", router)
-	mux.Handle("/health", router)
-	mux.Handle("/", web.ServeStatic())
 
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 	srv := &http.Server{
 		Addr:         addr,
-		Handler:      mux,
+		Handler:      rootHandler(router, web.ServeStatic()),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  120 * time.Second,
@@ -386,6 +400,18 @@ func main() {
 	}
 
 	logger.Info(version.AppName + " stopped")
+}
+
+// rootHandler sends the API's paths to router and everything else to the
+// embedded web UI. A route outside /api/ must be listed here, or the UI
+// answers it with its index page.
+func rootHandler(router, ui http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/api/", router)
+	mux.Handle("/health", router)
+	mux.Handle("/metrics", router)
+	mux.Handle("/", ui)
+	return mux
 }
 
 // envOr returns the environment variable, or def when it's unset.

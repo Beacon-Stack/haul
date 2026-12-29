@@ -129,6 +129,7 @@ func (s *Session) scanWatchDir(ctx context.Context, dir string) {
 func (s *Session) processWatchedFile(ctx context.Context, path string) {
 	data, err := os.ReadFile(path)
 	if err != nil {
+		s.countWatched("unreadable")
 		s.logger.Warn("watch dir: read failed", "path", path, "error", err)
 		return
 	}
@@ -148,6 +149,7 @@ func (s *Session) processWatchedFile(ctx context.Context, path string) {
 		s.markInvalid(path, err.Error())
 		return
 	}
+	s.countWatched("added")
 	s.logger.Info("watch dir: added torrent",
 		"path", path, "hash", info.InfoHash, "name", info.Name)
 
@@ -162,6 +164,7 @@ func (s *Session) processWatchedFile(ctx context.Context, path string) {
 // markInvalid renames a file we couldn't parse so the watcher stops
 // retrying it but the operator can still see what arrived.
 func (s *Session) markInvalid(path, reason string) {
+	s.countWatched("invalid")
 	dst := path + ".invalid"
 	if err := os.Rename(path, dst); err != nil {
 		s.logger.Warn("watch dir: failed to rename invalid file",

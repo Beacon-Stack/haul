@@ -46,6 +46,23 @@ seconds; don't put them behind build tags or `-short`.
   (`internal/api/v1/settings.go` has the checklist). Without that the
   toggle saves and does nothing.
 
+## Metrics
+
+`/metrics` serves Haul's figures for Prometheus, behind the same access
+check as the API. The figures every Beacon app shares come from
+`pulse/pkg/metrics`; Haul's own (`haul_*`) are in:
+
+- `internal/appmetrics`: what is read when a scraper asks (torrents,
+  engine, disk, VPN, history), and counts of event bus events
+- `internal/core/torrent/metrics.go`: counts of things the session does
+  without an event (adds, renames, moves), and the engine readings
+
+A label value comes from a short fixed list or from the categories set up
+in Haul; anything else is `other`. Never label with a torrent name, info
+hash, path, tracker URL or IP address, and never add a series per
+torrent. A new route outside `/api/` also needs a line in `rootHandler`
+(`cmd/haul/main.go`), or the web UI answers it.
+
 ## Shared with Pilot
 
 Pilot's stall watcher polls `/api/v1/stalls`. Its response shape is a

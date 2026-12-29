@@ -95,6 +95,15 @@ type Session struct {
 	pieceCompletion storage.PieceCompletion
 	storageMu       sync.Mutex
 	storages        map[string]storage.ClientImpl
+	// resumeSaved is false when the piece-completion store could not be
+	// opened and progress is only kept in memory.
+	resumeSaved bool
+
+	// What /metrics reads; see metrics.go. counters is nil until
+	// Instrument.
+	counters      atomic.Pointer[counters]
+	stallsChecked atomic.Int64 // Unix time CheckStalls last ran
+	pieceWatchers atomic.Int64
 
 	mu             sync.RWMutex
 	torrents       map[string]*managedTorrent
@@ -180,8 +189,10 @@ func NewSession(cfg config.TorrentConfig, db *sql.DB, bus *events.Bus, logger *s
 		dataDir = "/config"
 	}
 	var pieceCompletion storage.PieceCompletion
+	resumeSaved := false
 	if pc, err := storage.NewBoltPieceCompletion(dataDir); err == nil {
 		pieceCompletion = pc
+		resumeSaved = true
 		logger.Info("piece completion store opened", "path", dataDir+"/.torrent.bolt.db")
 	} else {
 		logger.Error("piece completion store init FAILED — torrents will restart from 0% on container restart",
@@ -337,6 +348,7 @@ func NewSession(cfg config.TorrentConfig, db *sql.DB, bus *events.Bus, logger *s
 		torrents:           make(map[string]*managedTorrent),
 		startedAt:          time.Now(),
 		pieceCompletion:    pieceCompletion,
+		resumeSaved:        resumeSaved,
 		mmapPool:           pool,
 		pauseOnComplete:    cfg.PauseOnComplete,
 		maxActiveDownloads: cfg.MaxActiveDownloads,

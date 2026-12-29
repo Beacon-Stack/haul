@@ -26,6 +26,7 @@ func (s *Session) Add(ctx context.Context, req AddRequest) (result *Info, result
 			result = nil
 			resultErr = fmt.Errorf("internal error adding torrent: %v", r)
 		}
+		s.countAdd(classifyAddSource(req), resultErr)
 	}()
 
 	source := classifyAddSource(req)

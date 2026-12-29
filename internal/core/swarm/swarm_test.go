@@ -12,6 +12,8 @@ import (
 
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/types/infohash"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
 const (
@@ -129,6 +131,25 @@ func TestCheckReusesRecentResults(t *testing.T) {
 	c.Check(context.Background(), items, false)
 	if f.calls[u] != 3 {
 		t.Fatalf("stale result was reused: tracker asked %d times, want 3", f.calls[u])
+	}
+}
+
+func TestInstrumentCountsTrackersAsked(t *testing.T) {
+	f := &fakeTrackers{table: map[string]map[string]Counts{
+		"udp://up.example:1337/announce": {hashA: {Seeders: 3}},
+	}}
+	c := NewCheckerWithScrape(nil, f.scrape)
+	c.Instrument(prometheus.NewRegistry())
+	target := []Target{{InfoHash: hashA, Trackers: []string{"udp://up.example:1337/announce", "http://down.example/announce"}}}
+	c.Check(context.Background(), target, false)
+	c.Check(context.Background(), target, false) // reused, nobody asked
+
+	for labels, want := range map[[2]string]float64{
+		{"udp", "ok"}: 1, {"udp", "failed"}: 0, {"http", "ok"}: 0, {"http", "failed"}: 1,
+	} {
+		if got := testutil.ToFloat64(c.scrapes.WithLabelValues(labels[0], labels[1])); got != want {
+			t.Errorf("%v = %v, want %v", labels, got, want)
+		}
 	}
 }
 
