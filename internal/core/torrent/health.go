@@ -40,6 +40,7 @@ var (
 	vpnActive  bool
 	vpnIface   string
 	externalIP string
+	vpnChecked time.Time
 	vpnCheckMu sync.RWMutex
 )
 
@@ -54,6 +55,7 @@ func CheckVPN() {
 	vpnActive = found
 	vpnIface = iface
 	externalIP = ip
+	vpnChecked = time.Now()
 	vpnCheckMu.Unlock()
 }
 
@@ -62,6 +64,14 @@ func GetVPNStatus() (active bool, iface, ip string) {
 	vpnCheckMu.RLock()
 	defer vpnCheckMu.RUnlock()
 	return vpnActive, vpnIface, externalIP
+}
+
+// VPNCheckedAt returns when CheckVPN last finished, zero before the first
+// check: until then GetVPNStatus says "no VPN" without having looked.
+func VPNCheckedAt() time.Time {
+	vpnCheckMu.RLock()
+	defer vpnCheckMu.RUnlock()
+	return vpnChecked
 }
 
 // detectTunnelInterface checks for common VPN tunnel interfaces.
@@ -132,7 +142,7 @@ func (s *Session) GetHealth() *HealthReport {
 	}
 
 	// Disk space for download directory.
-	diskFree, diskTotal := getDiskSpace(s.DownloadDir())
+	diskFree, diskTotal := DiskSpace(s.DownloadDir())
 
 	vpnActive, vpnIface, externalIP := GetVPNStatus()
 
@@ -175,7 +185,9 @@ func (s *Session) PublishHealth(ctx context.Context) {
 	})
 }
 
-func getDiskSpace(path string) (free, total int64) {
+// DiskSpace returns the free and total bytes of the filesystem holding
+// path, both 0 when it can't be read.
+func DiskSpace(path string) (free, total int64) {
 	var stat syscall.Statfs_t
 	if err := syscall.Statfs(path, &stat); err != nil {
 		return 0, 0

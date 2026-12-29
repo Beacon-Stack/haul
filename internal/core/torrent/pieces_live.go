@@ -104,6 +104,8 @@ func (s *Session) WatchPieces(ctx context.Context, hash string, send func(PieceU
 	if !ok {
 		return fmt.Errorf("torrent not found: %s", hash)
 	}
+	s.pieceWatchers.Add(1)
+	defer s.pieceWatchers.Add(-1)
 	for !mt.ready.Load() || mt.t.Info() == nil {
 		select {
 		case <-ctx.Done():

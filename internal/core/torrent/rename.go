@@ -101,7 +101,9 @@ func (s *Session) renameCompleted(hash string, mt *managedTorrent) {
 		newPath = uniquePath(newPath)
 
 		s.logger.Info("renaming file", "hash", hash, "from", filepath.Base(oldPath), "to", filepath.Base(newPath))
-		if err := os.Rename(oldPath, newPath); err != nil {
+		err := os.Rename(oldPath, newPath)
+		s.countRename("file", err)
+		if err != nil {
 			s.logger.Warn("rename failed", "hash", hash, "error", err)
 		}
 	}
@@ -161,13 +163,16 @@ func (s *Session) renameTorrentFolder(hash string, mt *managedTorrent, meta *Req
 
 	// Create parent dirs if needed (for nested series/season structure).
 	if err := os.MkdirAll(filepath.Dir(newDir), 0o755); err != nil {
+		s.countRename("folder", err)
 		s.logger.Warn("failed to create rename dir", "error", err)
 		return
 	}
 
 	newDir = uniquePath(newDir)
 	s.logger.Info("renaming torrent folder", "hash", hash, "from", filepath.Base(oldDir), "to", newDirName)
-	if err := os.Rename(oldDir, newDir); err != nil {
+	err := os.Rename(oldDir, newDir)
+	s.countRename("folder", err)
+	if err != nil {
 		s.logger.Warn("folder rename failed", "hash", hash, "error", err)
 	}
 }

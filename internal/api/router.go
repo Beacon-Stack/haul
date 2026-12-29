@@ -25,6 +25,7 @@ import (
 	"github.com/beacon-stack/haul/internal/pulse"
 	"github.com/beacon-stack/haul/internal/version"
 	beaconlog "github.com/beacon-stack/pulse/pkg/log"
+	"github.com/beacon-stack/pulse/pkg/metrics"
 	"github.com/beacon-stack/pulse/pkg/notify"
 	"github.com/beacon-stack/pulse/pkg/notify/notifyapi"
 )
@@ -74,6 +75,8 @@ type RouterConfig struct {
 	NotifyStore  *notify.Store
 	NotifyOutbox *notify.Outbox
 	DockerLogs   *beaconlog.DockerLogsReader
+	// Metrics is what GET /metrics serves. Nil leaves the route out.
+	Metrics *metrics.Registry
 }
 
 // AdminGate is the runtime knob for the admin-only endpoints. Held by
@@ -94,6 +97,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// needs to be generous enough not to shadow the one below it.
 	r.Use(middleware.MaxRequestBodySize(50 << 20))
 	r.Use(beaconlog.RequestLogger(cfg.Logger, beaconlog.RequestOptions{Quiet: []string{"/health", "/api/v1/health"}}))
+	// Outside Recovery, so the 500 a panic becomes is counted.
+	r.Use(cfg.Metrics.Middleware)
 	r.Use(middleware.Recovery(cfg.Logger))
 
 	// Who may use the app: by default the local network without a login.
@@ -109,6 +114,14 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// Everything registered on protected goes through the gate. It is
 	// attached per route, not by path prefix, so nothing routes around it.
 	protected := r.With(gate.Middleware)
+
+	// Metrics for Prometheus. Behind the gate like everything else: the
+	// figures say what Haul is doing. A scraper on the local network gets
+	// in as any local caller does; one elsewhere sends the API key
+	// (X-Api-Key, or ?apikey=).
+	if cfg.Metrics != nil {
+		protected.Method(http.MethodGet, "/metrics", cfg.Metrics.Handler())
+	}
 
 	// WebSocket
 	if cfg.WSHub != nil {

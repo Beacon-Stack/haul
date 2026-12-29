@@ -28,6 +28,7 @@ import (
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/tracker"
 	"github.com/anacrolix/torrent/types/infohash"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 const (
@@ -93,6 +94,8 @@ type Checker struct {
 	extraTrackers []string
 	scrape        ScrapeFunc
 	now           func() time.Time
+	// scrapes counts trackers asked; nil until Instrument.
+	scrapes *prometheus.CounterVec
 
 	mu    sync.Mutex
 	cache map[string]Report
@@ -113,6 +116,34 @@ func NewCheckerWithScrape(extraTrackers []string, scrape ScrapeFunc) *Checker {
 		now:           time.Now,
 		cache:         make(map[string]Report),
 	}
+}
+
+// Instrument counts every tracker asked, by protocol and whether it
+// answered. Call it before the first Check.
+func (c *Checker) Instrument(reg prometheus.Registerer) {
+	c.scrapes = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "haul_tracker_scrapes_total",
+		Help: "Trackers asked for a torrent's seeder and leecher counts, by protocol (udp, http) and outcome (ok, failed). Announces, which the torrent engine makes itself, are not included.",
+	}, []string{"protocol", "outcome"})
+	for _, protocol := range []string{"udp", "http"} {
+		c.scrapes.WithLabelValues(protocol, "ok")
+		c.scrapes.WithLabelValues(protocol, "failed")
+	}
+	reg.MustRegister(c.scrapes)
+}
+
+func (c *Checker) countScrape(trackerURL string, err error) {
+	if c.scrapes == nil {
+		return
+	}
+	protocol, outcome := "http", "ok"
+	if strings.HasPrefix(strings.ToLower(trackerURL), "udp") {
+		protocol = "udp"
+	}
+	if err != nil {
+		outcome = "failed"
+	}
+	c.scrapes.WithLabelValues(protocol, outcome).Inc()
 }
 
 // NormalizeHash returns the 40-character lowercase hex form of an info
@@ -197,6 +228,10 @@ func (c *Checker) Check(ctx context.Context, items []Target, fresh bool) []Repor
 			start := time.Now()
 			got, err := c.scrape(tctx, u, hashes)
 			took := time.Since(start).Milliseconds()
+			if ctx.Err() == nil {
+				// A check its caller gave up on says nothing about the tracker.
+				c.countScrape(u, err)
+			}
 			out := make([]answer, len(hashes))
 			for i, h := range hashes {
 				r := TrackerResult{URL: u, DurationMS: took}

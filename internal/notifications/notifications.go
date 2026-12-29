@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/beacon-stack/pulse/pkg/notify"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/beacon-stack/haul/internal/config"
 	"github.com/beacon-stack/haul/internal/core/torrent"
@@ -34,6 +35,9 @@ type Deps struct {
 	// Webhooks from config.yaml (the old way to get events out of Haul);
 	// brought over once as "Other app (URL)" channels.
 	Webhooks []config.WebhookConfig
+	// Metrics is where the outbox's figures are registered; nil leaves
+	// them out.
+	Metrics prometheus.Registerer
 }
 
 // Setup opens the store, brings over config-file webhooks (once) and
@@ -46,6 +50,9 @@ func Setup(ctx context.Context, d Deps) (*notify.Store, *notify.Outbox, error) {
 	}
 	importWebhooks(ctx, store, d.Webhooks, d.Log)
 	out := &notify.Outbox{App: "Haul", Store: store, Hub: d.Hub, Log: d.Log}
+	if d.Metrics != nil {
+		out.Instrument(d.Metrics)
+	}
 	t := &translator{torrents: d.Torrents, out: out}
 	d.Bus.Subscribe(t.handle)
 	return store, out, nil
